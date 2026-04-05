@@ -9,7 +9,7 @@
 
   const parent = document.getElementById("game");
   const canvas = document.getElementById("canvas");
-  var gameOverlayer = document.getElementById("overlay");
+  const gameOverlayer = document.getElementById("overlay");
   const floor = document.getElementById("floor");
 
   const ctx = canvas.getContext("2d");
@@ -38,6 +38,7 @@
   let score = 0;
 
   let isLineEnable = false;
+  let ball = null;
 
   const background = Bodies.rectangle(240, 360, 480, 720, {
     isStatic: true,
@@ -48,54 +49,53 @@
     category: 1,
     mask: -2,
   };
+
   const ground = Bodies.rectangle(400, 1220, 810, 1000, {
     isStatic: true,
     render: { fillStyle: "transparent" },
   });
+
   const wallLeft = Bodies.rectangle(-50, 500, 100, 1000, {
     isStatic: true,
     render: { fillStyle: "transparent" },
   });
+
   const wallRight = Bodies.rectangle(530, 500, 100, 1000, {
     isStatic: true,
     render: { fillStyle: "transparent" },
   });
+
   World.add(engine.world, [wallLeft, wallRight, ground, background]);
 
   Engine.run(engine);
   Render.run(render);
 
   resize();
-
   refreshLoop();
-
   init();
 
   window.addEventListener("resize", resize);
 
   addEventListener("mousedown", () => {
     if (isGameOver) return;
-
     isClicking = isMouseOver;
   });
+
   addEventListener("touchstart", (e) => {
     if (isGameOver) return;
-
     isClicking = true;
     mousePos = e.touches[0].clientX / parent.style.zoom;
   });
 
   addEventListener("mouseup", () => {
     if (isGameOver) return;
-
     isClicking = false;
   });
+
   addEventListener("touchend", () => {
     if (isGameOver) return;
 
     isClicking = false;
-
-    if (isGameOver) return;
 
     if (ball != null) {
       ball.createdAt = 0;
@@ -108,7 +108,6 @@
       ball = null;
 
       newSize = Math.ceil(Math.random() * 3);
-
       setTimeout(() => createNewBall(newSize), 500);
     }
   });
@@ -119,6 +118,7 @@
     const rect = canvas.getBoundingClientRect();
     mousePos = e.clientX / parent.style.zoom - rect.left;
   });
+
   addEventListener("touchmove", (e) => {
     if (isGameOver) return;
 
@@ -140,7 +140,6 @@
       ball = null;
 
       newSize = Math.ceil(Math.random() * 3);
-
       setTimeout(() => createNewBall(newSize), 500);
     }
   });
@@ -175,8 +174,9 @@
 
     isLineEnable = false;
     const bodies = Composite.allBodies(engine.world);
+
     for (let i = 4; i < bodies.length; i++) {
-      body = bodies[i];
+      const body = bodies[i];
 
       if (body.position.y < 100) {
         if (
@@ -205,37 +205,35 @@
     if (isGameOver) return;
 
     e.pairs.forEach((collision) => {
-      bodies = [collision.bodyA, collision.bodyB];
+      const bodies = [collision.bodyA, collision.bodyB];
 
       if (bodies[0].size === undefined || bodies[1].size === undefined) return;
 
       if (bodies[0].size === bodies[1].size) {
-        allBodies = Composite.allBodies(engine.world);
+        const allBodies = Composite.allBodies(engine.world);
+
         if (allBodies.includes(bodies[0]) && allBodies.includes(bodies[1])) {
           if (
             (Date.now() - bodies[0].createdAt < 100 ||
               Date.now() - bodies[1].createdAt < 100) &&
-            bodies[0].createdAt != 0 &&
-            bodies[1].createdAt != 0
+            bodies[0].createdAt !== 0 &&
+            bodies[1].createdAt !== 0
           ) {
             return;
           }
 
+          const nextSize = bodies[0].size === 11 ? 11 : bodies[0].size + 1;
+          const newX = (bodies[0].position.x + bodies[1].position.x) / 2;
+          const newY = (bodies[0].position.y + bodies[1].position.y) / 2;
+
           World.remove(engine.world, bodies[0]);
           World.remove(engine.world, bodies[1]);
 
-          World.add(
-            engine.world,
-            newBall(
-              (bodies[0].position.x + bodies[1].position.x) / 2,
-              (bodies[0].position.y + bodies[1].position.y) / 2,
-              bodies[0].size === 11 ? 11 : bodies[0].size + 1
-            )
-          );
+          World.add(engine.world, newBall(newX, newY, nextSize));
 
           score += bodies[0].size;
 
-          var audio = new Audio("assets/pop.wav");
+          const audio = new Audio("assets/pop.wav");
           audio.play();
         }
       }
@@ -243,10 +241,18 @@
   }
 
   Events.on(render, "afterRender", () => {
+    const bodies = Composite.allBodies(engine.world);
+
+    for (let i = 0; i < bodies.length; i++) {
+      const body = bodies[i];
+      if (body.size !== undefined) {
+        drawBallImage(body);
+      }
+    }
+
     if (isGameOver) {
       ctx.fillStyle = "#ffffff55";
-      ctx.rect(0, 0, 480, 720);
-      ctx.fill();
+      ctx.fillRect(0, 0, 480, 720);
 
       writeText("Game Over", "center", 240, 280, 50);
       writeText("Score: " + score, "center", 240, 320, 30);
@@ -262,6 +268,27 @@
       }
     }
   });
+
+  function drawBallImage(body) {
+    if (!body.img || !body.img.complete) return;
+
+    const radius = body.circleRadius;
+    const x = body.position.x;
+    const y = body.position.y;
+
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(body.angle);
+
+    ctx.beginPath();
+    ctx.arc(0, 0, radius, 0, Math.PI * 2);
+    ctx.closePath();
+    ctx.clip();
+
+    ctx.drawImage(body.img, -radius, -radius, radius * 2, radius * 2);
+
+    ctx.restore();
+  }
 
   function writeText(text, textAlign, x, y, size) {
     ctx.font = `${size}px NanumSquare`;
@@ -300,9 +327,11 @@
   function refreshLoop() {
     window.requestAnimationFrame(() => {
       const now = performance.now();
+
       while (times.length > 0 && times[0] <= now - 1000) {
         times.shift();
       }
+
       times.push(now);
       fps = times.length;
       refreshLoop();
@@ -334,7 +363,10 @@
 
     gameOverlayer.style.display = "";
 
-    if (ball != null) World.remove(engine.world, ball);
+    if (ball != null) {
+      World.remove(engine.world, ball);
+      ball = null;
+    }
   }
 
   function createNewBall(size) {
@@ -349,19 +381,22 @@
   }
 
   function newBall(x, y, size) {
-    c = Bodies.circle(x, y, size * 10, {
+    const img = new Image();
+    img.src = `assets/img/${size}.png`;
+
+    const c = Bodies.circle(x, y, size * 10, {
       render: {
-        sprite: {
-          texture: `assets/img/${size}.png`,
-          xScale: size / 12.75,
-          yScale: size / 12.75,
-        },
+        fillStyle: "transparent",
+        strokeStyle: "transparent",
+        lineWidth: 0,
       },
     });
+
     c.size = size;
     c.createdAt = Date.now();
     c.restitution = 0.3;
     c.friction = 0.1;
+    c.img = img;
 
     return c;
   }
